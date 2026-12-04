@@ -1,54 +1,56 @@
-# Virtual platform RISC-V viết bằng SystemC
+# RISC-V Virtual Platform in SystemC
 
-Một virtual platform nhỏ viết bằng SystemC/TLM-2.0. Lõi CPU là bộ mô phỏng tập lệnh RV32 của dự án [riscv-vp](https://github.com/agra-uni-bremen/riscv-vp), được bọc lại trong `cpu_models/riscv_vp`. Xung quanh lõi là các ngoại vi tự viết: RAM, UART, timer và một router chia địa chỉ. Firmware viết bằng C, biên dịch cho `rv32im_zicsr`, chạy trên platform này: Nó đọc tên người dùng nhập từ bàn phím qua UART, rồi bật timer để thử một lần ngắt ngoài.
+A small virtual platform written in SystemC/TLM-2.0. The CPU is the RV32 instruction set simulator from [riscv-vp](https://github.com/agra-uni-bremen/riscv-vp), wrapped in `cpu_models/riscv_vp`. Around it are peripherals I wrote myself: RAM, UART, a timer and an address router. A C firmware, compiled for `rv32im_zicsr`, runs on the platform: It reads the user's name typed on the keyboard through the UART, then starts the timer to test one external interrupt.
 
-Lưu ý: Tên repo có chữ CVA6 nhưng bản hiện tại không dùng lõi CVA6.
+Note: The repo name says CVA6, but the current version does not use the CVA6 core.
 
-## Bản đồ địa chỉ
+## Memory map
 
-| Vùng | Địa chỉ | Thanh ghi |
-|------|---------|-----------|
+| Region | Address | Registers |
+|--------|---------|-----------|
 | RAM 2 MB | `0x80000000` - `0x801FFFFF` | |
-| UART | `0x10000000` - `0x10000FFF` | dữ liệu ở `0x1000001C` |
-| Timer | `0x10030000` - `0x10030FFF` | điều khiển ở `0x10030004`, giá trị so sánh ở `0x10030118` |
+| UART | `0x10000000` - `0x10000FFF` | data at `0x1000001C` |
+| Timer | `0x10030000` - `0x10030FFF` | control at `0x10030004`, compare value at `0x10030118` |
 
-Timer bắt đầu đếm khi thanh ghi điều khiển bằng 1. Sau số nano giây ghi trong thanh ghi so sánh, timer bật đường ngắt. Đường này nối vào ngắt ngoài của CPU (mcause 11). Firmware xóa ngắt bằng cách ghi 0 vào thanh ghi điều khiển.
+The timer starts counting when the control register is 1. After the number of nanoseconds written in the compare register, it raises its interrupt line. That line is connected to the CPU's external interrupt (mcause 11). The firmware clears the interrupt by writing 0 to the control register.
 
-## Cấu trúc
+## Files
 
-- `main.cpp`: Nối CPU, router, RAM, UART, timer và chuyển terminal sang chế độ đọc từng phím.
-- `hw/`: Các ngoại vi `simple_router.h`, `ram_target.h`, `uart_target.h`, `timer_target.h`.
-- `cpu_models/`: Lớp bọc lõi riscv-vp và bộ nạp file ELF.
-- `fw/`: Firmware `main.c` và linker script `link.ld`.
-- `third_party/`: Mã nguồn riscv-vp và SystemC 2.3.4.
+- `main.cpp`: Connects the CPU, router, RAM, UART and timer, and switches the terminal to read one key at a time.
+- `hw/`: Peripherals `simple_router.h`, `ram_target.h`, `uart_target.h`, `timer_target.h`.
+- `cpu_models/`: The riscv-vp core wrapper and the ELF loader.
+- `fw/`: Firmware `main.c` and linker script `link.ld`.
+- `third_party/`: riscv-vp and SystemC 2.3.4 sources.
 
-## Yêu cầu
+## Requirements
 
-Linux hoặc WSL, CMake, GCC/G++, Make, SystemC 2.3.4 và trình biên dịch chéo RISC-V:
+Linux or WSL, CMake, GCC/G++, Make, SystemC 2.3.4 and a RISC-V cross compiler:
 
 ```bash
 sudo apt update && sudo apt install gcc-riscv64-unknown-elf
 ```
 
-CMake tìm SystemC theo biến `SYSTEMC_HOME` hoặc trong `/usr/local/systemc-2.3.4`, `/usr/local/systemc`, `/opt/systemc`.
+CMake looks for SystemC in `SYSTEMC_HOME`, or in `/usr/local/systemc-2.3.4`, `/usr/local/systemc`, `/opt/systemc`.
 
-## Chạy
+## Running
 
-1. Biên dịch firmware:
+1. Build the firmware:
    ```bash
    riscv64-unknown-elf-gcc -O2 -ffreestanding -nostdlib -march=rv32im_zicsr -mabi=ilp32 \
      -T fw/link.ld fw/main.c -o firmware.elf -Wl,--no-warn-rwx-segments
    ```
-2. Build platform:
+2. Build the platform:
    ```bash
    mkdir -p build && cd build && cmake .. && make -j4 && cd ..
    ```
-3. Chạy. Lệnh `stty` cho phép gõ từng phím mà không cần Enter, sau đó trả terminal về như cũ:
+3. Run it. `stty` lets you type one key at a time without Enter, then puts the terminal back:
    ```bash
    stty -icanon -echo && ./my_vp.exe firmware.elf; stty sane
    ```
 
-## Kết quả
+## Output
+
+The firmware prints its messages in Vietnamese ("please enter your name", "hello", "starting the timer interrupt test", "CPU received the timer interrupt").
 
 ```text
         SystemC 2.3.4-Accellera --- Sep 26 2026 02:33:29
